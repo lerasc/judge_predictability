@@ -445,17 +445,17 @@ def _fit_predict( IS, OS, feats, seed, method='GB' ):
     return preds
 
 
-def _design( df, IS_idx, seed ):
+def _design( df, IS_idx, seed, judges=False ):
     """
     Feature matrix for df: NMF citation embeddings fitted on the training cases (weighted by the number of cases per
-    judge), biographic features, judge indicators and controls. Continuous features are standardized on the training
-    cases. Returns the matrix and the column names of each feature group.
+    judge), biographic features, controls and, if judges is True, judge indicators. Continuous features are
+    standardized on the training cases. Returns the matrix and the column names of each feature group.
     """
 
     IS  =  df.loc[IS_idx]
     W   =  nmf_embeddings( IS['judge_id'].unique(), IS['judge_id'].value_counts(), seed=seed )
     E   =  W.loc[ df['judge_id'] ].set_index(df.index)
-    J   =  pd.get_dummies( df['judge_id'], prefix='judge' ).astype(float)
+    J   =  pd.get_dummies( df['judge_id'], prefix='judge' ).astype(np.float32) if judges else pd.DataFrame(index=df.index)
     C   =  _controls(df)
     D   =  pd.concat([ df[['judgement', 'judge_id'] + BIO], E, J, C ], axis=1)
 
@@ -465,7 +465,7 @@ def _design( df, IS_idx, seed ):
     return D, groups, scale
 
 
-def judge_identity_tests( seeds=(0, 1, 2), test_size=0.25 ):
+def judge_identity_tests( seeds=(0, 1), test_size=0.25 ):
     """
     For each case type, compare out-of-sample accuracies of classifiers trained on different feature groups, always
     together with the control variables (circuit and decision date):
@@ -495,7 +495,7 @@ def judge_identity_tests( seeds=(0, 1, 2), test_size=0.25 ):
                     tr_j, _        = train_test_split( df['judge_id'].unique(), test_size=test_size, random_state=seed )
                     IS_idx, OS_idx = df.index[ df['judge_id'].isin(tr_j) ], df.index[ ~df['judge_id'].isin(tr_j) ]
 
-                D, grp, scale  =  _design( df, IS_idx, seed )
+                D, grp, scale  =  _design( df, IS_idx, seed, judges=(split == 'cases') )
                 IS, OS         =  _standardize( D.loc[IS_idx], D.loc[OS_idx], scale )
                 ctrl           =  grp['controls']
                 models         = { 'controls': ctrl, 'bio': grp['bio'] + ctrl, 'citations': grp['citations'] + ctrl }
@@ -520,10 +520,12 @@ def per_judge_predictability( split='judges', features='citations', n_folds=4, s
     """
     Repeat the per-judge analysis of Figure 5 (classification_analysis.examine_predicability_per_judge).
 
-    split:      'within' splits each judge's cases into training (75%) and test (25%) cases, as in the paper, so that
-                every judge appears in the training data. 'judges' splits the judges into n_folds groups and predicts
-                the cases of each group with a classifier trained on the other groups, so that predictions are made
-                for judges the classifier has never seen.
+    split:      'within' splits each judge's cases into n_folds folds and predicts each fold with a classifier trained
+                on the other folds, so that every judge appears in the training data, as in the paper. 'judges' splits
+                the judges into n_folds groups and predicts the cases of each group with a classifier trained on the
+                other groups, so that predictions are made for judges the classifier has never seen. In both cases,
+                every case is predicted exactly once. (The paper pooled the test predictions of five random splits,
+                in which some cases appear more than once.)
     features:   'citations' (citation embeddings and controls, as in the paper) or 'controls' (circuit and decision
                 date only), to separate the contribution of the citation features from that of the controls.
     """
@@ -537,10 +539,9 @@ def per_judge_predictability( split='judges', features='citations', n_folds=4, s
         if split == 'judges':
             folds = [ (df.index[a], df.index[b]) for a, b in GroupKFold( n_splits=n_folds ).split( df, groups=df['judge_id'] ) ]
         else:
-            n     =  df.groupby('judge_id')['judgement'].transform('size')
-            d     =  df[ n >= 5 ]
-            OS_i  =  d.groupby('judge_id', group_keys=False).apply( lambda g: g.sample( frac=0.25, random_state=seed ) ).index
-            folds = [ (d.index.difference(OS_i), OS_i) ]
+            rng   =  np.random.default_rng(seed)
+            fold  =  df.groupby('judge_id')['judgement'].transform( lambda g: rng.permutation(len(g)) % n_folds )
+            folds = [ (df.index[fold != f], df.index[fold == f]) for f in range(n_folds) ]
 
         for IS_idx, OS_idx in folds:
             D, grp, scale = _design( df, IS_idx, seed )
@@ -570,6 +571,7 @@ def per_judge_predictability( split='judges', features='citations', n_folds=4, s
             pv      =  binomtest( int(succ), n, 0.5, alternative='greater' ).pvalue
             vals   += [ (judge, n, succ/n, cl, pv) ]
         d      =  pd.DataFrame( vals, columns=['judge', 'n', 'accuracy', 'class', 'pvalue'] )
+        if len(d) == 0: continue
         bh     =  false_discovery_correction( d['pvalue'], formatted=False )['bh']
         infos += [{ 'n judges': len(d), 'outperform': (d['class']=='over').sum(),
                     'underperform': (d['class']=='under').sum(), 'BH share significant': bh,
