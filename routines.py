@@ -56,7 +56,7 @@ def load_raw_features( confidence_th=0.4 ):
     df              =   pd.read_parquet(   f'{dir}features.parquet' )               # load the data
     above           =  (df['judgement_confidence'] - 0.5).abs() >= confidence_th    # True if enough confidence
     df              =   df[ above ]                                                 # predictions above threshold
-    df['judgement'] =  df['judgement'].astype(int)                                  # from bool to int
+    df['judgement'] =   df['judgement'].astype(int)                                 # from bool to int
 
     return df
 

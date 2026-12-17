@@ -30,12 +30,14 @@ def check_transformer_classifier_sensitivity( ):
     """
     We test the longformer's output as a function of the confidence threshold by relying on validation data that the 
     transformer has not seen during training, but for which we know the ground truth from IDB. 
+    We also check for temporal sensitivity, i.e. whether older cases are significantly harder to predict.
     """
 
 	# Load all the features for all cases.
 	####################################################################################################################
     df    =  load_raw_features( confidence_th=0.0 )                     # load the raw features
     ths   =  np.arange(0, 0.48, 0.02 )                                  # sensitivity thresholds
+    jgt   = 'judgement_ground_truth'                                    # convenient short-han
     vals  = []                                                          # stores results as a function of threshold
 
     # Check outcome accuracy as a function of confidence threshold.
@@ -44,9 +46,9 @@ def check_transformer_classifier_sensitivity( ):
 
         above    =  (df['judgement_confidence'] - 0.5).abs() >= th               # True if enough confidence
         sdf      =   df[ above ]                                                 # predictions above threshold
-        nr_cases =   len(sdf)                                                     # total number of datapoints    
+        nr_cases =   len(sdf)                                                    # total number of datapoints    
         sdf      =   sdf[ sdf['subset']=='validation' ]                          # restrict to validation set
-        acc      =   (sdf['judgement_ground_truth']==sdf['judgement']).mean()    # accuracy of the classifier
+        acc      =   (sdf[jgt]==sdf['judgement']).mean()                         # accuracy of the classifier
         vals    +=   [ (th,nr_cases,acc) ]                                       # store results 
 
     vals = pd.DataFrame( vals, columns=['th','#cases','accuracy'] )              # make into DataFrame
@@ -69,11 +71,43 @@ def check_transformer_classifier_sensitivity( ):
 
     # Write to the output
     ####################################################################################################################
-    dir  = get_project_folder( f'data/confidence_threshold_sensitivity_analysis/', create=True )
+    dir  = get_project_folder( f'data/transformer_sensitivity_analysis/', create=True )
     _    = vals.to_csv(     f'{dir}transformer_classifier_sensitivity.csv' )
     _    = fig.savefig(     f'{dir}transformer_classifier_sensitivity.pdf', bbox_inches='tight' )
     _    = plt.clf()
     _    = plt.close()
+
+    # Split the validation data into different temporal bins, and compare accuracy across. 
+    ####################################################################################################################
+    above            = (df['judgement_confidence'] - 0.5).abs() >= 0.35 # True if enough confidence
+    sdf              =  df[ above ]                                     # predictions above threshold    
+    sdf              =  sdf[ sdf['subset']=='validation' ]              # restrict to validation set
+    sdf['time_bins'] =  pd.cut( sdf['decision_date'], bins=15 )         # get temporal ins
+    vals             = []                                               # stores accuracies across time and subsamples
+    nrep             =  50                                              # how many times to subsample
+
+    for dt, tb in sdf.groupby('time_bins'):                             # iterate by temporal bin 
+        for i in range(nrep):                                           # iterate subsamples
+            stb   =   tb.sample(frac=0.5)                               # subsample
+            acc   =  (stb[jgt]==stb['judgement']).mean()                # accuracy of the classifier
+            vals += [ {'time':dt.mid, 'rep':i, 'acc':acc} ]             # add info to list 
+
+    accs = pd.DataFrame(vals)                                           # make into a DataFrame
+
+    fig, ax = plt.subplots(figsize=(10,5))                              # create plotting figure
+    sb.lineplot(x         =  accs['time'],                              # create plot
+                y         =  accs['acc'], 
+                errorbar  = 'pi', 
+                linestyle = '--', 
+                marker    = 's', 
+                color     = 'forestgreen', 
+                ax        =  ax, 
+                )
+    ax.set_xlabel('year')
+    ax.set_ylabel('accuracy')
+    ax.set_xlim( accs['time'].min(), accs['time'].max())   
+    fig.savefig( f'{dir}transformer_temporal_sensitivity.pdf', bbox_inches='tight' )
+        
 
 
 def check_case_prediction_dependency( ):
@@ -118,7 +152,7 @@ def check_case_prediction_dependency( ):
     preds    =  [ classify(t,s) for (t,s) in tqdm(combs) ]                     # parallelize internally in k-fold
     preds    =    pd.concat( preds, axis=0 )                                   # merge all results together
 
-    sdir    =  f'data/confidence_threshold_sensitivity_analysis/'              # subfolder to store
+    sdir    =  f'data/transformer_sensitivity_analysis/'                       # subfolder to store
     dir     =  get_project_folder( sdir, create=True)                          # complete path
     _       =  preds.to_parquet(f'{dir}case_prediction_sensitivity.parquet')   # write to the output
 
