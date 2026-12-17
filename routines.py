@@ -33,7 +33,7 @@ def get_project_folder( subfolder=None, create=True ):
 
 	# hard-code the folder to this git repo
 	####################################################################################################################
-	f = 'add/path/to/this/repo/here'
+	f = os.environ.get( 'JUDGE_PREDICTABILITY_ROOT', 'add/path/to/this/repo/here' ) # env variable overrides
 
 	if  os.path.exists(f): folder = f
 	else: raise ValueError('unknown root folder ')

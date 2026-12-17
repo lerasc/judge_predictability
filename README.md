@@ -20,4 +20,13 @@ Inside `classification_analysis.py` we run additional analyses to cross-check ou
 
 Inside `visualizations.py` we aggregate several plotting routines to produce the paper figures.
 
+Inside `revision_analyses.py` we run the additional analyses of the revision: summary statistics of the outcome labels,
+the dispersion of win rates under a stratified null model, judge-level labeling errors, regressions with standard
+errors clustered by judge, judge-level regressions of judge characteristics on citation embeddings, comparisons with
+judge indicators and with held-out judges, and a replication with the IDB labels. Because the citation features are
+identical across the cases of a judge, this file loads them once per judge, which keeps memory use low.
+
+Instead of editing `get_project_folder`, the root folder (ending with `/`) can also be set with the environment
+variable `JUDGE_PREDICTABILITY_ROOT`.
+
 Reach out to slera@mit.edu in case of issues.
