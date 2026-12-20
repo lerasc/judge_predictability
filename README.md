@@ -26,6 +26,10 @@ errors clustered by judge, judge-level regressions of judge characteristics on c
 judge indicators and with held-out judges, and a replication with the IDB labels. Because the citation features are
 identical across the cases of a judge, this file loads them once per judge, which keeps memory use low.
 
+Inside `idb_outcome_summary.py` we compute the shares of plaintiff wins, defendant wins, mixed, unknown, and missing
+outcomes in the raw IDB civil data (run with the folder of the raw IDB files as argument). This needs the raw IDB
+files, which are not part of `features.parquet`.
+
 Instead of editing `get_project_folder`, the root folder (ending with `/`) can also be set with the environment
 variable `JUDGE_PREDICTABILITY_ROOT`.
 
