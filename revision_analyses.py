@@ -184,7 +184,7 @@ def label_summary( ):
     res['accuracy retained, true losses']      = (vk[vk['judgement_ground_truth']==0]['judgement'] == 0).mean()
     res['predicted win share retained validation'] = vk['judgement'].mean()
     res['plaintiff win share (retained, all)'] =  df[kept]['judgement'].mean()
-    res['share retained decided before 1970']  = (df[kept]['year'] < 1970).mean()
+    res['share retained decided before 1977']  = (df[kept]['year'] < 1977).mean()
     res['n judges (retained)']                 =  df[kept]['judge_id'].nunique()
 
     by_type = lab.groupby('case_type')['judgement_ground_truth'].agg(['size', 'mean'])
@@ -242,7 +242,7 @@ def _dispersion_stats( df, label, min_cases, rng, n_perm ):
 def win_rate_dispersion( min_cases=20, n_perm=20, seed=0 ):
     """
     Repeat the analysis of Figure 1 for several variants: the main sample (tau=0.4), lower confidence thresholds,
-    cases decided from 1970 onwards, and the IDB labels of the mapped cases instead of the machine labels.
+    cases decided from 1977 onwards (the first year of the IDB records used for training), and the IDB labels of the mapped cases instead of the machine labels.
     """
 
     rng   =  np.random.default_rng(seed)
@@ -253,8 +253,8 @@ def win_rate_dispersion( min_cases=20, n_perm=20, seed=0 ):
     for th in [ 0.4, 0.3, 0.2 ]:
         res[f'machine labels, tau={th}'] = _dispersion_stats( all_[tau >= th], 'judgement', min_cases, rng, n_perm )
 
-    post = all_[ (tau >= 0.4) & (all_['year'] >= 1970) ]
-    res['machine labels, tau=0.4, from 1970'] = _dispersion_stats( post, 'judgement', min_cases, rng, n_perm )
+    post = all_[ (tau >= 0.4) & (all_['year'] >= 1977) ]                 # IDB records used start in 1977
+    res['machine labels, tau=0.4, from 1977'] = _dispersion_stats( post, 'judgement', min_cases, rng, n_perm )
 
     lab  =  all_[ all_['subset'].isin(['train', 'validation']) ].copy()
     lab['judgement_ground_truth'] = lab['judgement_ground_truth'].astype(int)
